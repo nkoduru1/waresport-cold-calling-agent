@@ -17,6 +17,7 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenSet> {
   const { id, secret, tenant } = creds();
   const res = await fetch(`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`, {
     method: "POST",
+    signal: AbortSignal.timeout(8000),
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: id, client_secret: secret, scope: SCOPES.join(" "), ...params }),
   });
@@ -35,6 +36,7 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenSet> {
 async function graph<T>(token: string, path: string, init: RequestInit & { prefer?: string } = {}): Promise<T> {
   const res = await fetch(path.startsWith("http") ? path : `${GRAPH}${path}`, {
     ...init,
+    signal: init.signal ?? AbortSignal.timeout(8000),
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",

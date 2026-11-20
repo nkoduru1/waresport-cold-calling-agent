@@ -4,7 +4,7 @@ import { canAccess, ownedBy, type SessionUser } from "@/lib/auth";
 import { canDialNow, normalizePilotPhone, scoreProspect, TOOL_CATEGORIES, TOUCH_OUTCOMES } from "@/lib/prospect-signals";
 import { isValidTimeZone } from "@/lib/time";
 import { chat } from "@/lib/openai";
-import { composeToContact } from "@/lib/replies";
+import { composeToContact, OutreachEmailPreflightError } from "@/lib/replies";
 import { emailKey } from "@/lib/suppression";
 
 export class OutreachError extends Error {
@@ -287,22 +287,62 @@ export async function sendProspectEmail(user: SessionUser, contactId: string, ca
   if (contact.stage === "demo-scheduled" || contact.stage === "not-interested") throw new OutreachError("This contact is ineligible for outreach.", 409);
   const validCampaign = await validateCampaign(db, campaignId, contact, "email");
   const score = scoreProspect(org);
-  const [touch] = await db.insert(outreachTouches).values({
-    id, orgId: org.id, ownerId: user.id, contactId, campaignId: validCampaign,
-    channel: "email", status: "sending", destination: email, score: score.total, bucket: score.bucket,
-  }).onConflictDoNothing().returning({ id: outreachTouches.id });
-  if (!touch) throw new OutreachError("This send has already been submitted. Check the timeline before retrying.", 409);
+  const destination = email.trim().toLowerCase();
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${emailKey(destination)}, 0))`);
+    const [existing] = await tx.select({ status: outreachTouches.status }).from(outreachTouches).where(and(
+      eq(outreachTouches.channel, "email"),
+      sql`lower(trim(${outreachTouches.destination})) = ${destination}`,
+      or(
+        sql`${outreachTouches.status} in ('review', 'sending')`,
+        and(eq(outreachTouches.status, "completed"), gt(outreachTouches.completedAt, new Date(Date.now() - 86_400_000))),
+      ),
+    )).limit(1);
+    if (existing) {
+      const message = existing.status === "completed"
+        ? "The team already emailed this address in the past 24 hours."
+        : "An earlier send to this address needs review before anyone can try again.";
+      throw new OutreachError(message, 409);
+    }
+    const [touch] = await tx.insert(outreachTouches).values({
+      id, orgId: org.id, ownerId: user.id, contactId, campaignId: validCampaign,
+      channel: "email", status: "sending", destination, score: score.total, bucket: score.bucket,
+    }).onConflictDoNothing().returning({ id: outreachTouches.id });
+    if (!touch) throw new OutreachError("This send has already been submitted. Check the timeline before retrying.", 409);
+  });
   try {
     const sent = await composeToContact(contactId, contact.ownerId, text, subject, { campaignId: validCampaign, dedupeKey: `pilot:${id}`, expectedEmail: email });
     await db.update(outreachTouches).set({ status: "completed", emailId: sent.id, completedAt: sent.sentAt })
       .where(eq(outreachTouches.id, id));
   } catch (error) {
+    if (error instanceof OutreachEmailPreflightError) {
+      await db.update(outreachTouches).set({ status: "released" }).where(eq(outreachTouches.id, id));
+      throw new OutreachError(error.message, 409);
+    }
     await db.update(outreachTouches).set({ status: "review" }).where(eq(outreachTouches.id, id));
     console.error("[outreach] email needs review", { touchId: id });
-    const message = error instanceof Error ? error.message : "";
-    const safe = /^(This contact|This address|Set the company|A public HTTPS|Connect your|The contact email)/.test(message);
-    throw new OutreachError(safe ? message : "Email status could not be verified. Check your sent folder.", 409);
+    throw new OutreachError("Email status could not be verified. Check your Sent folder and resolve it in the timeline before trying again.", 409);
   }
+}
+
+export async function resolveEmailSend(user: SessionUser, touchId: string, confirmedSent: boolean) {
+  await db.transaction(async (tx) => {
+    const [touch] = await tx.select().from(outreachTouches).where(eq(outreachTouches.id, touchId)).for("update");
+    if (!touch?.ownerId || !canAccess(user, touch.ownerId) || touch.channel !== "email") {
+      throw new OutreachError("Email touch not found.", 404);
+    }
+    if (touch.status === "sending" && Date.now() - touch.createdAt.getTime() < 5 * 60_000) {
+      throw new OutreachError("This send is still in progress. Wait before reviewing it.", 409);
+    }
+    if (touch.status !== "review" && touch.status !== "sending") throw new OutreachError("This email does not need review.", 409);
+
+    const [record] = await tx.select({ id: emails.id, sentAt: emails.sentAt }).from(emails)
+      .where(and(eq(emails.dedupeKey, `pilot:${touchId}`), eq(emails.status, "sent"))).limit(1);
+    if (record && !confirmedSent) throw new OutreachError("The mailbox returned a sent record. Confirm it as sent.", 409);
+    await tx.update(outreachTouches).set(confirmedSent ? {
+      status: "completed", completedAt: record?.sentAt ?? touch.createdAt, emailId: record?.id ?? null,
+    } : { status: "released" }).where(eq(outreachTouches.id, touchId));
+  });
 }
 
 export async function pilotStats(user: SessionUser, since?: Date, onlyOwnerId?: string | null) {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { db, invites, users } from "@/lib/db";
-import { createSession, hashPassword } from "@/lib/auth";
+import { createSession, getSessionUser, hashPassword } from "@/lib/auth";
 import { randomToken, verifySignature } from "@/lib/crypto";
 import { appUrl } from "@/lib/env";
 import { PROVIDERS, isProvider, upsertMailbox } from "@/lib/mail";
@@ -23,6 +23,9 @@ export async function GET(req: NextRequest, { params: routeParams }: { params: P
   const st = JSON.parse(Buffer.from(payload, "base64url").toString()) as { state: string; mode: "login" | "connect"; provider: string; userId: string | null };
   const back = st.mode === "connect" ? "/settings" : "/login";
 
+  if (st.mode === "connect" && (!st.userId || (await getSessionUser())?.id !== st.userId)) {
+    return fail(back, "Sign in again before connecting a mailbox.");
+  }
   const err = req.nextUrl.searchParams.get("error");
   if (err) return fail(back, err === "access_denied" ? "Access wasn't granted." : `Sign-in failed: ${err}`);
   if (req.nextUrl.searchParams.get("state") !== st.state || st.provider !== provider) return fail(back, "Sign-in state mismatch. Please try again.");
@@ -45,19 +48,18 @@ export async function GET(req: NextRequest, { params: routeParams }: { params: P
     if (existing) {
       userId = existing.id;
     } else {
-      const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(users);
       const [invite] = await db.select().from(invites)
         .where(and(eq(invites.email, profile.email), isNull(invites.acceptedAt), gt(invites.expiresAt, new Date()))).limit(1);
-      if (count > 0 && !invite) {
+      if (!invite) {
         return fail("/login", `No account for ${profile.email}. Ask your admin to invite this email.`);
       }
       const [created] = await db.insert(users).values({
         email: profile.email,
         name: profile.name,
         passwordHash: await hashPassword(randomToken()),
-        role: count === 0 ? "admin" : invite!.role,
+        role: invite.role,
       }).returning({ id: users.id });
-      if (invite) await db.update(invites).set({ acceptedAt: new Date() }).where(eq(invites.id, invite.id));
+      await db.update(invites).set({ acceptedAt: new Date() }).where(eq(invites.id, invite.id));
       userId = created.id;
     }
   }

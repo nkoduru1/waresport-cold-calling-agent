@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import { db, users } from "@/lib/db";
+import { safeEqual } from "@/lib/crypto";
 import { createSession, hashPassword, validatePassword } from "@/lib/auth";
 
 // Creates the first (admin) account. Disabled once any user exists.
 export async function POST(req: NextRequest) {
-  const { name, email, password } = await req.json().catch(() => ({}));
+  const { name, email, password, setupToken } = await req.json().catch(() => ({}));
+  const expectedToken = process.env.ADMIN_SETUP_TOKEN;
+  if (!expectedToken || expectedToken.length < 32 || typeof setupToken !== "string" || !safeEqual(setupToken, expectedToken)) {
+    return NextResponse.json({ error: "A valid team setup token is required." }, { status: 403 });
+  }
   if (typeof name !== "string" || !name.trim() || typeof email !== "string" || !email.includes("@")) {
     return NextResponse.json({ error: "Name and a valid email are required." }, { status: 400 });
   }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { authed } from "@/lib/auth";
 import {
   dialReservedCall, isUuid, loadOutreach, logOutcome, OutreachError, prepareCall, prepareNextCall,
-  prospectDraft, saveProspect, sendProspectEmail,
+  prospectDraft, resolveEmailSend, saveProspect, sendProspectEmail,
 } from "@/lib/prospect-outreach";
 
 export const maxDuration = 45;
@@ -15,6 +15,10 @@ export const POST = authed(async (req, _ctx, user) => {
   const { action, contactId, requestId, touchId, campaignId } = body;
   try {
     if (action === "dial" && isUuid(touchId)) return NextResponse.json(await dialReservedCall(user, touchId));
+    if (action === "resolve-email" && isUuid(touchId) && typeof body.sent === "boolean") {
+      await resolveEmailSend(user, touchId, body.sent);
+      return NextResponse.json({ ok: true });
+    }
     if (action === "outcome" && isUuid(touchId) && typeof body.outcome === "string") {
       await logOutcome(user, touchId, body.outcome);
       return NextResponse.json({ ok: true });

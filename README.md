@@ -7,6 +7,8 @@ A rep-led sales workspace for Waresport. The **Outreach Queue** ranks sports org
 
 ## Run it locally
 
+For an empty database, set a random `ADMIN_SETUP_TOKEN` of at least 32 characters before opening `/setup`. Create the first admin with that token, then remove it from the environment. OAuth sign-in requires an existing account or an invitation.
+
 Requirements: Node 20+ and Postgres (a free [Neon](https://neon.tech) database works).
 
 ```bash

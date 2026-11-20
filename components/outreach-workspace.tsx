@@ -222,7 +222,16 @@ export default function OutreachWorkspace() {
                     })}>Open phone dialer</button>}
                   {touch.status === "reserved" && <button disabled={busy} className={button} onClick={() => outcome(touch, "release")}>Release without dialing</button>}
                 </div>}
-                {(touch.status === "review" || touch.status === "sending") && <p className="text-sm text-gray-600">Check your sent folder before trying again.</p>}
+                {(touch.status === "review" || touch.status === "sending") && <div className="space-y-2">
+                  <p className="text-sm text-gray-600">Check the mailbox’s Sent folder before resolving this email.</p>
+                  <div className="flex flex-wrap gap-1">
+                    {([true, false] as const).map((sent) => <button key={String(sent)} type="button" disabled={busy} className={button}
+                      onClick={() => {
+                        const prompt = sent ? "Confirm this email appears in the Sent folder?" : "Confirm this email did not send and can be retried?";
+                        if (window.confirm(prompt)) void run({ action: "resolve-email", touchId: touch.id, sent }, () => setNotice("Email status saved."));
+                      }}>{sent ? "Confirm sent" : "Confirm no send"}</button>)}
+                  </div>
+                </div>}
               </li>)}
             </ul>
           </section>}

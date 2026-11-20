@@ -24,6 +24,7 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenSet> {
   const { id, secret } = creds();
   const res = await fetch(TOKEN, {
     method: "POST",
+    signal: AbortSignal.timeout(8000),
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: id, client_secret: secret, ...params }),
   });
@@ -42,6 +43,7 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenSet> {
 async function gmail<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     ...init,
+    signal: init.signal ?? AbortSignal.timeout(8000),
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers ?? {}) },
     cache: "no-store",
   });
