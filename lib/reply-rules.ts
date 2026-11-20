@@ -38,7 +38,7 @@ export function templateReply(intent: ReplyIntent, v: { firstName: string; repNa
     case "positive":
       return `Hi ${v.firstName},\n\nGreat to hear from you! Here's a link to grab a 15-minute slot that works for you:${link || "\n\n(Reply with a couple of times that work and I'll send an invite.)"}\n\nLooking forward to it,\n${v.repName}`;
     case "needs-info":
-      return `Hi ${v.firstName},\n\nThanks for the question! ${v.companyName} brings registrations, scheduling, and payments into one platform — most clubs save 15–20 hours a week on admin. The easiest way to see if it fits is a quick walkthrough:${link || " just reply with a time that works."}\n\nHappy to answer anything else here too.\n\n${v.repName}`;
+      return `Hi ${v.firstName},\n\nThanks for the question! ${v.companyName} brings registrations, scheduling, and payments into one platform. The easiest way to see if it fits is a quick walkthrough:${link || " just reply with a time that works."}\n\nHappy to answer anything else here too.\n\n${v.repName}`;
     case "not-interested":
       return `Hi ${v.firstName},\n\nThanks for letting me know — I'll close the loop on my end. If anything changes down the road, I'm always happy to help.\n\nBest,\n${v.repName}`;
     default:

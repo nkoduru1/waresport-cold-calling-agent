@@ -17,7 +17,8 @@ type CalPayload = {
   };
 };
 
-export async function POST(req: NextRequest, { params }: { params: { userId: string } }) {
+export async function POST(req: NextRequest, { params: routeParams }: { params: Promise<{ userId: string }> }) {
+  const params = await routeParams;
   if (!/^[0-9a-f-]{36}$/i.test(params.userId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const [owner] = await db.select().from(users).where(eq(users.id, params.userId)).limit(1);
   if (!owner?.calcomWebhookSecret) return NextResponse.json({ error: "Not configured" }, { status: 404 });

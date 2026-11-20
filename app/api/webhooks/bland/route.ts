@@ -9,7 +9,7 @@ export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   const secret = process.env.WEBHOOK_SECRET;
-  if (secret && !safeEqual(req.nextUrl.searchParams.get("token") ?? "", secret)) {
+  if (!secret || !safeEqual(req.nextUrl.searchParams.get("token") ?? "", secret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

@@ -67,7 +67,7 @@ export default function NewCampaignPage() {
     setSelected(next);
   };
 
-  const handleSave = async (launch: boolean) => {
+  const handleSave = async () => {
     setSaving(true);
     setError(null);
     const res = await fetch("/api/campaigns", {
@@ -95,14 +95,6 @@ export default function NewCampaignPage() {
       setError(campaign.error ?? "Couldn't save the campaign.");
       setSaving(false);
       return;
-    }
-    if (launch) {
-      const l = await fetch(`/api/campaigns/${campaign.id}/launch`, { method: "POST" });
-      if (!l.ok) {
-        const d = await l.json().catch(() => ({}));
-        router.push(`/campaigns/${campaign.id}?launchError=${encodeURIComponent(d.error ?? "Launch failed")}`);
-        return;
-      }
     }
     router.push(`/campaigns/${campaign.id}`);
   };
@@ -340,16 +332,10 @@ export default function NewCampaignPage() {
               Continue
             </button>
           ) : (
-            <>
-              <button onClick={() => handleSave(false)} disabled={saving}
-                className="px-4 py-2 border border-gray-200 text-gray-600 text-sm rounded-lg hover:bg-gray-50 disabled:opacity-50">
-                Save as Draft
-              </button>
-              <button onClick={() => handleSave(true)} disabled={saving || selectedEligible.length === 0}
-                className="px-5 py-2 bg-green-600 text-white text-sm rounded-lg hover:opacity-90 disabled:opacity-50">
-                {saving ? "Saving..." : "Launch Campaign"}
-              </button>
-            </>
+            <button onClick={handleSave} disabled={saving}
+              className="px-5 py-2 bg-brand-600 text-white text-sm rounded-lg hover:opacity-90 disabled:opacity-50">
+              {saving ? "Saving…" : "Save campaign"}
+            </button>
           )}
         </div>
       </div>

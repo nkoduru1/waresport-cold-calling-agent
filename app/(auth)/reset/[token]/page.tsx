@@ -5,7 +5,8 @@ import { findValidReset } from "@/lib/password-reset";
 
 export const dynamic = "force-dynamic";
 
-export default async function ResetPasswordPage({ params }: { params: { token: string } }) {
+export default async function ResetPasswordPage({ params: routeParams }: { params: Promise<{ token: string }> }) {
+  const params = await routeParams;
   const reset = await findValidReset(params.token);
 
   if (!reset) {

@@ -87,10 +87,26 @@ export const phoneNumbers = pgTable("phone_numbers", {
   createdAt: createdAt(),
 });
 
+export const prospectOrgs = pgTable("prospect_orgs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  identity: text("identity").notNull().unique(),
+  name: text("name").notNull(),
+  sport: text("sport"),
+  seasonStart: text("season_start"),
+  teams: integer("teams"),
+  players: integer("players"),
+  tools: jsonb("tools").$type<Record<string, string>>().notNull().default({}),
+  signalSource: text("signal_source"),
+  timezone: text("timezone"),
+  createdAt: createdAt(),
+});
+
 export const contacts = pgTable("contacts", {
   id: uuid("id").primaryKey().defaultRandom(),
   ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   clubName: text("club_name").notNull(),
+  outreachPhoneReviewed: boolean("outreach_phone_reviewed").notNull().default(false),
+  prospectOrgId: uuid("prospect_org_id").references(() => prospectOrgs.id, { onDelete: "set null" }),
   contactName: text("contact_name"),
   phone: text("phone").notNull().default(""),
   altPhone: text("alt_phone"),
@@ -333,3 +349,30 @@ export type Email = typeof emails.$inferSelect;
 export type Mailbox = typeof mailboxes.$inferSelect;
 export type InboundMessage = typeof inboundMessages.$inferSelect;
 export type Deal = typeof deals.$inferSelect;
+
+export const prospectSuppressions = pgTable("prospect_suppressions", {
+  key: text("key").primaryKey(),
+  createdAt: createdAt(),
+});
+
+export const outreachTouches = pgTable("outreach_touches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orgId: uuid("org_id").notNull().references(() => prospectOrgs.id),
+  ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+  contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+  campaignId: uuid("campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
+  emailId: uuid("email_id").unique().references(() => emails.id, { onDelete: "set null" }),
+  channel: text("channel").$type<"call" | "email">().notNull(),
+  status: text("status").$type<"reserved" | "sending" | "completed" | "released" | "review">().notNull(),
+  outcome: text("outcome"),
+  destination: text("destination").notNull(),
+  score: integer("score"),
+  bucket: text("bucket").notNull(),
+  createdAt: createdAt(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+}, (t) => ({
+  activeCall: uniqueIndex("outreach_touches_active_call").on(t.orgId).where(sql`${t.channel} = 'call' AND ${t.status} = 'reserved'`),
+  activeNumber: uniqueIndex("outreach_touches_active_number").on(t.destination).where(sql`${t.channel} = 'call' AND ${t.status} = 'reserved'`),
+  activeRep: uniqueIndex("outreach_touches_active_rep").on(t.ownerId).where(sql`${t.channel} = 'call' AND ${t.status} = 'reserved'`),
+  history: index("outreach_touches_org_created").on(t.orgId, t.createdAt),
+}));

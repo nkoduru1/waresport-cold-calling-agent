@@ -85,6 +85,14 @@ function InboxView() {
     load();
   };
 
+  const refreshInbox = () => act("refresh", async () => {
+    try {
+      return await fetch("/api/sync/tick", { method: "POST" });
+    } catch {
+      return Response.json({ error: "Could not connect to the server." }, { status: 502 });
+    }
+  }, "Inbox refreshed.", false);
+
   const patch = (body: Record<string, unknown>) => fetch(`/api/inbox/${selectedId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
   const regenerate = async () => {
@@ -103,7 +111,7 @@ function InboxView() {
           <div className="flex items-center gap-2">
             <h1 className="text-[15px] font-semibold text-gray-900">AI Inbox</h1>
             {shell.unread > 0 && <span className="text-[10px] font-semibold bg-red-500 text-white rounded-full px-1.5">{shell.unread}</span>}
-            <button onClick={load} className="ml-auto p-1 text-gray-400 hover:text-gray-700" title="Refresh"><RefreshCw className="w-3.5 h-3.5" /></button>
+            <button onClick={refreshInbox} disabled={busy !== null} className="ml-auto p-1 text-gray-400 hover:text-gray-700" title="Refresh"><RefreshCw className="w-3.5 h-3.5" /></button>
           </div>
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />

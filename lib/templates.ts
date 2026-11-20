@@ -16,7 +16,7 @@ Thanks for taking the call today! As promised, here's the link to book a quick 1
 
 {{booking_link}}
 
-We'll show you how {{company_name}} helps clubs like {{club_name}} save 15–20 hours a week on registrations, scheduling, and payments — all in one platform.
+We'll show you how {{company_name}} brings registrations, scheduling, and payments together for clubs like {{club_name}}.
 
 Looking forward to it,
 {{rep_name}}`,
@@ -58,7 +58,7 @@ Best,
       subject: "Any questions after your {{company_name}} demo?",
       body: `Hi {{contact_name}},
 
-I wanted to circle back in case any questions came up. Many club directors find the biggest wins come from automating registration renewals and payment reminders — tasks that often eat 5–10 hours a week.
+I wanted to circle back in case any questions came up. We can walk through registration renewals and payment reminders.
 
 Happy to show you exactly how this would look for {{club_name}}. Just reply when you're ready.
 
@@ -72,7 +72,7 @@ Best,
       subject: "Following up from {{company_name}}",
       body: `Hi {{contact_name}},
 
-We tried to reach {{club_name}} by phone today. {{company_name}} helps sports clubs manage registrations, scheduling, and payments in one place — saving 15–20 hours a week on admin.
+We tried to reach {{club_name}} by phone today. {{company_name}} helps sports clubs manage registrations, scheduling, and payments in one place.
 
 If it's worth a quick look, you can grab a 15-minute slot here:
 {{booking_link}}
@@ -107,12 +107,12 @@ All the best,
   cold: [
     {
       delay_days: 0,
-      subject: "Saving {{club_name}} 15+ hours a week on admin",
+      subject: "A question about {{club_name}}’s operations",
       body: `Hi {{contact_name}},
 
 {{ai_opener}}
 
-I'm {{rep_name}} with {{company_name}}. We help sports clubs run registrations, scheduling, and payments from one platform — most clubs save 15–20 hours a week.
+I'm {{rep_name}} with {{company_name}}. We help sports clubs run registrations, scheduling, and payments from one platform.
 
 Would a 15-minute demo be worthwhile? You can pick a time here:
 {{booking_link}}
@@ -122,7 +122,7 @@ Best,
     },
     {
       delay_days: 3,
-      subject: "Re: Saving {{club_name}} 15+ hours a week on admin",
+      subject: "Re: A question about {{club_name}}’s operations",
       body: `Hi {{contact_name}},
 
 Just bumping this up in case it got buried. Happy to show you how {{company_name}} would work for {{club_name}} in a quick call:
@@ -165,18 +165,21 @@ function linkify(escaped: string) {
 export function renderEmail(
   tpl: EmailTemplate,
   vars: TemplateVars,
-  footer: { companyName: string; mailingAddress: string; unsubscribeUrl: string }
+  footer: { companyName: string; mailingAddress: string; unsubscribeUrl: string },
+  options = { renderVariables: true },
 ) {
-  const subject = fill(tpl.subject, vars).replace(/\s+/g, " ").trim();
-  const text = fill(tpl.body, vars).trim();
-  const paragraphs = fill(tpl.body, vars, escapeHtml)
+  const render = (value: string, transform?: (value: string) => string) =>
+    options.renderVariables ? fill(value, vars, transform) : transform ? transform(value) : value;
+  const subject = render(tpl.subject).replace(/\s+/g, " ").trim();
+  const text = render(tpl.body).trim();
+  const paragraphs = render(tpl.body, escapeHtml)
     .trim()
     .split(/\n{2,}/)
     .map((p) => `<p style="margin:0 0 14px">${linkify(p).replace(/\n/g, "<br/>")}</p>`)
     .join("");
 
   const footerLines = [footer.companyName, footer.mailingAddress].filter(Boolean).map(escapeHtml).join(" · ");
-  const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#111827">${paragraphs}<hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0 12px"/><p style="font-size:12px;color:#6b7280;margin:0">${footerLines}<br/>Don't want these emails? <a href="${footer.unsubscribeUrl}" style="color:#6b7280">Unsubscribe</a>.</p></div>`;
+  const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5;color:#111827">${paragraphs}<hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0 12px"/><p style="font-size:12px;color:#6b7280;margin:0">${footerLines}<br/>Don't want these emails? <a href="${escapeHtml(footer.unsubscribeUrl)}" style="color:#6b7280">Unsubscribe</a>.</p></div>`;
   const textFooter = `\n\n--\n${[footer.companyName, footer.mailingAddress].filter(Boolean).join(" · ")}\nUnsubscribe: ${footer.unsubscribeUrl}`;
 
   return { subject, html, text: text + textFooter };

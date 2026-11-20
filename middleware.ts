@@ -11,7 +11,6 @@ const PUBLIC_PREFIXES = [
   "/api/oauth/",
   "/api/t/",
   "/api/webhooks/",
-  "/api/cron/",
   "/api/unsubscribe",
 ];
 

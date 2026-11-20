@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft, Play, Pause, RefreshCw, Phone, Mail, Plus, Save, CheckSquare, Square } from "lucide-react";
+import { ChevronLeft, Pause, RefreshCw, Phone, Mail, Plus, Save, CheckSquare, Square } from "lucide-react";
 import { formatLocation, formatPhone } from "@/lib/utils";
 import { VOICES } from "@/lib/voices";
 import { OUTCOME_LABEL, STAGE_COLOR, STAGE_LABEL, STATUS_COLOR, TIMEZONES, fmtDateTime, inputCls } from "@/lib/labels";
@@ -36,7 +36,6 @@ const QUEUE_LABEL: Record<string, string> = { pending: "Waiting", scheduled: "Sc
 
 export default function CampaignDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const search = useSearchParams();
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [calls, setCalls] = useState<CallRow[]>([]);
   const [emails, setEmails] = useState<EmailRow[]>([]);
@@ -44,9 +43,7 @@ export default function CampaignDetailPage() {
   const [notFound, setNotFound] = useState(false);
   const [tab, setTab] = useState<"contacts" | "calls" | "emails" | "settings">("contacts");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
-    search.get("launchError") ? { ok: false, text: search.get("launchError")! } : null
-  );
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [draft, setDraft] = useState<Partial<Campaign>>({});
   const [adding, setAdding] = useState(false);
@@ -89,16 +86,7 @@ export default function CampaignDetailPage() {
     return res.ok;
   };
 
-  const launch = async () => {
-    setBusy(true);
-    const res = await fetch(`/api/campaigns/${id}/launch`, { method: "POST" });
-    const data = await res.json().catch(() => ({}));
-    setBusy(false);
-    setMessage(res.ok
-      ? { ok: true, text: `Launched — ${data.scheduled} scheduled for today; the rest follow your daily limit.${data.warnings?.length ? " " + data.warnings.join(" ") : ""}` }
-      : { ok: false, text: data.error ?? "Launch failed." });
-    load();
-  };
+
 
   const sync = async () => {
     setBusy(true);
@@ -168,23 +156,14 @@ export default function CampaignDetailPage() {
               <RefreshCw className="w-4 h-4" />Check results
             </button>
           )}
-          {campaign.status === "draft" && (
-            <button onClick={launch} disabled={busy} className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg bg-green-600 text-white hover:opacity-90 font-medium disabled:opacity-50">
-              <Play className="w-4 h-4" />Launch
-            </button>
-          )}
+          <Link href="/outreach" className="px-3 py-2 rounded-lg border text-sm font-medium">Outreach queue</Link>
           {campaign.status === "active" && (
             <button onClick={() => patch({ status: "paused" }, "Campaign paused. Future scheduled calls were cancelled.")} disabled={busy}
               className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg border font-medium border-yellow-200 text-yellow-700 hover:bg-yellow-50 disabled:opacity-50">
               <Pause className="w-4 h-4" />Pause
             </button>
           )}
-          {campaign.status === "paused" && (
-            <button onClick={() => patch({ status: "active" }, "Campaign resumed.")} disabled={busy}
-              className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg border font-medium border-green-200 text-green-700 hover:bg-green-50 disabled:opacity-50">
-              <Play className="w-4 h-4" />Resume
-            </button>
-          )}
+
         </div>
       </div>
 

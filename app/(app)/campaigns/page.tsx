@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Plus, Play, Pause, ChevronRight, RefreshCw, Trash2, Phone, Mail } from "lucide-react";
+import { Plus, Pause, ChevronRight, RefreshCw, Trash2, Phone, Mail } from "lucide-react";
 import { VOICE_LABEL } from "@/lib/voices";
 import { STATUS_COLOR } from "@/lib/labels";
 
@@ -30,7 +30,6 @@ export default function CampaignsPage() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [loading, setLoading] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -42,7 +41,7 @@ export default function CampaignsPage() {
 
   useEffect(() => { load(); }, []);
 
-  const setStatus = async (id: string, status: "active" | "paused") => {
+  const setStatus = async (id: string, status: "paused") => {
     await fetch(`/api/campaigns/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -57,14 +56,7 @@ export default function CampaignsPage() {
     load();
   };
 
-  const launch = async (id: string) => {
-    const res = await fetch(`/api/campaigns/${id}/launch`, { method: "POST" });
-    const data = await res.json().catch(() => ({}));
-    setMessage(res.ok
-      ? { ok: true, text: `Launched — ${data.scheduled} scheduled today.${data.warnings?.length ? " " + data.warnings.join(" ") : ""}` }
-      : { ok: false, text: data.error ?? "Launch failed." });
-    load();
-  };
+
 
   return (
     <div className="p-6 space-y-5">
@@ -83,11 +75,7 @@ export default function CampaignsPage() {
         </div>
       </div>
 
-      {message && (
-        <div className={`text-sm rounded-lg px-4 py-2 border ${message.ok ? "bg-green-50 border-green-100 text-green-700" : "bg-red-50 border-red-100 text-red-700"}`}>
-          {message.text}
-        </div>
-      )}
+
 
       {loading && campaigns.length === 0 ? (
         <div className="flex items-center justify-center py-20 text-gray-400"><RefreshCw className="w-5 h-5 animate-spin mr-2" />Loading...</div>
@@ -151,19 +139,7 @@ export default function CampaignsPage() {
                         <Pause className="w-4 h-4" />Pause
                       </button>
                     )}
-                    {c.status === "paused" && (
-                      <button onClick={() => setStatus(c.id, "active")} className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg border font-medium border-green-200 text-green-700 hover:bg-green-50">
-                        <Play className="w-4 h-4" />Resume
-                      </button>
-                    )}
-                    {c.status === "draft" && (
-                      <button onClick={() => launch(c.id)} className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg bg-green-600 text-white hover:opacity-90 font-medium">
-                        <Play className="w-4 h-4" />Launch
-                      </button>
-                    )}
-                    <Link href={`/campaigns/${c.id}`} className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 font-medium">
-                      View <ChevronRight className="w-4 h-4" />
-                    </Link>
+                    <Link href="/outreach" className="px-3 py-2 rounded-lg border text-sm font-medium">Outreach queue</Link>
                     {confirmDelete === c.id ? (
                       <div className="flex gap-1">
                         <button onClick={() => deleteCampaign(c.id)} className="flex-1 px-2 py-2 text-xs rounded-lg bg-red-600 text-white hover:opacity-90 font-medium">Confirm</button>

@@ -4,7 +4,8 @@ import { db, passwordResets, sessions, users } from "@/lib/db";
 import { createSession, hashPassword, validatePassword } from "@/lib/auth";
 import { findValidReset } from "@/lib/password-reset";
 
-export async function POST(req: NextRequest, { params }: { params: { token: string } }) {
+export async function POST(req: NextRequest, { params: routeParams }: { params: Promise<{ token: string }> }) {
+  const params = await routeParams;
   const reset = await findValidReset(params.token);
   if (!reset) return NextResponse.json({ error: "This reset link is invalid, already used, or expired." }, { status: 404 });
 

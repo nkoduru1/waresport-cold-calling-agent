@@ -7,7 +7,8 @@ import { PROVIDERS, isProvider, providerConfigured } from "@/lib/mail";
 const OAUTH_COOKIE = "ws_oauth";
 
 // mode=login signs in (and connects that inbox); mode=connect adds an inbox to the signed-in user.
-export async function GET(req: NextRequest, { params }: { params: { provider: string } }) {
+export async function GET(req: NextRequest, { params: routeParams }: { params: Promise<{ provider: string }> }) {
+  const params = await routeParams;
   const provider = params.provider;
   const mode = req.nextUrl.searchParams.get("mode") === "connect" ? "connect" : "login";
   const back = mode === "connect" ? "/settings" : "/login";

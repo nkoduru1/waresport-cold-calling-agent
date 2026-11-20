@@ -5,12 +5,15 @@ import Link from "next/link";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { ThumbsUp, ThumbsDown, MailX, Clock, Reply, ArrowUpDown, Phone, Mail } from "lucide-react";
 import { Card, SectionHeader, StatCard, RateBar, StatusChip, PeriodSelect, periodRangeLabel, Empty } from "@/components/kit";
+import PilotResults from "@/components/pilot-results";
+import type { pilotStats } from "@/lib/prospect-outreach";
 import { useThemeVars } from "@/components/use-theme-vars";
 import { avatarStyle, initials, pct, INTENT_LABEL, ROLE_LABEL } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 import { prettySubject } from "@/lib/labels";
 
 type Data = {
+  outreach: Awaited<ReturnType<typeof pilotStats>>;
   cards: { positive: number; positiveDelta: number; negative: number; bounced: number; noResponse: number; emailed: number };
   subjects: Array<{ subject: string; sends: number; opened: number; replied: number; bounced: number }>;
   funnel: { sent: number; delivered: number; opened: number; replied: number; positive: number };
@@ -70,6 +73,8 @@ export default function AnalyticsPage() {
           <PeriodSelect days={days} onChange={setDays} />
         </div>
       </div>
+
+      <PilotResults stats={d?.outreach} />
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <StatCard tone="pos" icon={ThumbsUp} label="Positive" value={d?.cards.positive ?? "—"} sub={d ? `${d.cards.positiveDelta >= 0 ? "+" : ""}${d.cards.positiveDelta} vs previous period` : ""} />

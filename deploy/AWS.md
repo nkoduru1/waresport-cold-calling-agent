@@ -2,7 +2,7 @@
 
 This setup has three parts:
 
-- **One EC2 server.** It runs the app, HTTPS, and the 5-minute scheduler, all in Docker.
+- **One EC2 server.** It runs the app and HTTPS in Docker.
 - **One RDS Postgres database.** AWS manages it and takes automatic backups.
 - **Your domain**, for example `outreach.waresport.com`.
 
@@ -103,7 +103,7 @@ SSH back in, then create the settings file:
 ```bash
 cd waresport-cold-calling-agent
 cp .env.example .env
-openssl rand -base64 32   # run twice: one value for AUTH_SECRET, one for CRON_SECRET
+openssl rand -base64 32   # use this for AUTH_SECRET
 nano .env
 ```
 
@@ -114,7 +114,6 @@ DOMAIN=outreach.waresport.com
 APP_URL=https://outreach.waresport.com
 DATABASE_URL=postgres://postgres:<DB_PASSWORD>@<RDS_ENDPOINT>:5432/waresport?sslmode=require
 AUTH_SECRET=<random value>
-CRON_SECRET=<another random value>
 ```
 
 Then add the integrations you use:
@@ -138,7 +137,7 @@ docker compose up -d --build
 The first build takes about 5–10 minutes. When it's done, run:
 
 ```bash
-docker compose ps                 # app, caddy, scheduler should all be "running"
+docker compose ps                 # app and caddy should both be "running"
 docker compose logs -f app        # should show "Database migrations applied." and "Ready"
 ```
 
@@ -151,7 +150,6 @@ Open **https://outreach.waresport.com**. It goes to the setup page, and **the fi
 - **Google Cloud → Credentials → your OAuth client:** add the redirect URI `https://outreach.waresport.com/api/oauth/google/callback`
 - **Azure → App registration → Authentication:** add `https://outreach.waresport.com/api/oauth/microsoft/callback`
 - **Cal.com, Calendly and Bland webhooks:** change the domain to `outreach.waresport.com`
-- **GitHub Action scheduler:** leave the `APP_URL` and `CRON_SECRET` repo secrets **unset**. The server runs its own scheduler.
 
 ---
 
@@ -169,7 +167,6 @@ This pulls the latest code, rebuilds and restarts. It also applies any database 
 
 ```bash
 docker compose logs -f app         # app logs
-docker compose logs scheduler      # one line every 5 min with what it sent/scanned
 docker compose restart app         # restart after editing .env
 ```
 

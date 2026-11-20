@@ -11,12 +11,12 @@ The script is given to the voice agent as its instructions. Write it in second p
 Include: who the agent is and who it represents, a short natural opener, a one-sentence value proposition, 1–2 discovery questions,
 how to handle common objections (busy, not interested, already have a tool, send info), and the goal: get agreement to a short demo.
 When they agree, the agent says it will email a link to pick a time (it never books a specific time itself).
-Keep it conversational and concise (under 350 words). Be honest that the caller is an AI assistant if asked. Output only the script.`;
+Use only supplied product facts. Never invent prospect details, metrics, or offers. Keep it conversational and concise (under 350 words). Be honest that the caller is an AI assistant if asked. Output only the script.`;
 
 const EMAIL_SYSTEM = `You write short, plain-text B2B sales emails for {{company}}.
 Return JSON: {"steps":[{"subject":"...","body":"..."}]} with exactly {{count}} emails forming a sequence.
 Available placeholders (use them literally with double braces): ${TEMPLATE_VARIABLES.map((v) => `{{${v}}}`).join(", ")}.
-Every email must include {{booking_link}} and be signed by {{rep_name}}. Under 120 words each, no markdown, no emojis.`;
+Use only supplied facts. Never invent prospect details, metrics, or offers. Every email must include {{booking_link}} and be signed by {{rep_name}}. Under 120 words each, no markdown, no emojis.`;
 
 export const POST = authed(async (req) => {
   const body = await req.json().catch(() => ({}));

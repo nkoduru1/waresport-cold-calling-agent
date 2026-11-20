@@ -68,7 +68,7 @@ export async function makeCall(opts: {
       phone_number: opts.phone_number,
       task: opts.task,
       voice: opts.voice || DEFAULT_VOICE,
-      record: true,
+      record: false,
       wait_for_greeting: true,
       answered_by_enabled: true,
       max_duration: 10,

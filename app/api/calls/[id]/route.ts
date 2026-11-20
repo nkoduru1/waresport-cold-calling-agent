@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, calls, campaigns, contacts, users } from "@/lib/db";
 import { authed, canAccess } from "@/lib/auth";
-import { enqueueEmail, flushEmails } from "@/lib/email";
+import { enqueueEmail } from "@/lib/email";
 import { closeOutQueue, templateVars } from "@/lib/automation";
 import { getOrgSettings } from "@/lib/settings";
 import { withDefaults } from "@/lib/templates";
@@ -43,7 +43,6 @@ export const PATCH = authed(async (req, { params }, user) => {
           sendAt: new Date(),
           org,
         });
-        await flushEmails({ contactId: contact.id, limit: 3 });
       }
     }
   }

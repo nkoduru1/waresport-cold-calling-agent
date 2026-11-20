@@ -147,7 +147,6 @@ export default function SettingsPage() {
     ["Microsoft sign-in & Outlook", org.integrations.microsoft, "MICROSOFT_CLIENT_ID / MICROSOFT_CLIENT_SECRET"],
     ["OpenAI (reply AI, writer)", org.integrations.openai, "OPENAI_API_KEY"],
     [`System email (${org.emailProvider === "ses" ? "Amazon SES" : "Resend"})`, org.integrations.email, org.sesConfigured ? "SES keys set; add a From address below" : "SES_* keys, or Resend in Company settings below"],
-    ["Scheduled jobs", org.integrations.cron, "CRON_SECRET"],
     ["Public URL for webhooks", org.integrations.publicUrl, `APP_URL (now ${org.appUrl})`],
   ];
 

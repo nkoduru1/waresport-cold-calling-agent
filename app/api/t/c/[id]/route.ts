@@ -4,7 +4,8 @@ import { clickSignature } from "@/lib/tracking";
 import { recordEmailEvent } from "@/lib/track-events";
 
 // Signed so it can't be used as an open redirect.
-export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(req: NextRequest, { params: routeParams }: { params: Promise<{ id: string }> }) {
+  const params = await routeParams;
   const url = req.nextUrl.searchParams.get("u") ?? "";
   const s = req.nextUrl.searchParams.get("s") ?? "";
   if (!/^https?:\/\//i.test(url) || !safeEqual(s, clickSignature(params.id, url))) {

@@ -18,6 +18,7 @@ const WORKSPACE: NavItem[] = [
   { href: "/inbox", label: "AI Inbox", icon: Inbox, badge: "unread" },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone },
   { href: "/contacts", label: "Contacts", icon: Users },
+  { href: "/outreach", label: "Outreach Queue", icon: Phone },
   { href: "/pipeline", label: "Pipeline", icon: KanbanSquare },
   { href: "/demos", label: "Demos", icon: CalendarCheck },
   { href: "/calls", label: "Calls", icon: Phone },

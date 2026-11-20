@@ -2,7 +2,8 @@ import { and, asc, eq, gt, inArray, isNotNull, lte, sql, SQL } from "drizzle-orm
 import { db, emails, contacts, campaigns, users, type Email, type EmailTemplate, type Mailbox } from "@/lib/db";
 import { getOrgSettings, type OrgSettings } from "@/lib/settings";
 import { renderEmail, type TemplateVars } from "@/lib/templates";
-import { sign } from "@/lib/crypto";
+import { unsubscribeUrl } from "@/lib/unsubscribe";
+export { unsubscribeUrl } from "@/lib/unsubscribe";
 import { appUrl } from "@/lib/env";
 import { activeMailboxFor, MailAuthError, replySubject, withMailbox } from "@/lib/mail";
 import { addTracking, trackingEnabled } from "@/lib/tracking";
@@ -14,10 +15,6 @@ const SCHEDULE_HORIZON_MS = 47 * 60 * 60 * 1000;
 const STALE_SEND_MS = 10 * 60 * 1000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-export function unsubscribeUrl(contactId: string, oneClick = false) {
-  return `${appUrl()}/${oneClick ? "api/unsubscribe" : "unsubscribe"}?c=${contactId}&s=${sign(contactId)}`;
-}
 
 /** One-off transactional email (invites, password resets, tests). */
 export async function sendSimpleEmail(to: string, subject: string, text: string, org?: OrgSettings) {

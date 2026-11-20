@@ -1,42 +1,9 @@
 # Waresport Outreach Platform
 
-A centralized sales outreach workspace for the Waresport team:
+A rep-led sales workspace for Waresport. The **Outreach Queue** ranks sports organizations using known season dates, size, and tools. Reps reserve one call at a time, review personalized email drafts, record outcomes, and track meetings booked per 100 touches. Existing inbox, campaign history, demo and pipeline screens remain available. Refresh inboxes manually.
 
-- Every rep and intern connects their **Gmail or Outlook** inbox.
-- Campaigns send from those inboxes, and every reply is tracked in **one shared dashboard**.
-- An **AI layer** classifies each reply, routes it to the right rep, and drafts a response they can send in one click.
-- **AI voice calling** (Bland.ai) is still available as a second channel.
-
-## What it does
-
-- **Sign in with Google or Microsoft.** This also connects that inbox. Email and password still work as a fallback.
-  - The first user becomes admin. After that it's invite-only (roles: Admin, Sales, Intern).
-  - Reps and interns see only their own work; admins see everything.
-- **Campaigns you build and launch in the platform.**
-  - Email sequences: initial email plus follow-ups, which stop as soon as someone replies.
-  - Follow-ups thread under the first email in the rep's own Gmail or Outlook.
-  - Daily send limits, sending hours in each contact's local timezone, and weekdays only.
-  - AI-personalized opening lines written from each club's website.
-  - AI phone-call campaigns are still available.
-- **AI Inbox.** Every connected inbox is scanned about once a minute while the app is open, and every 5 minutes through the scheduler.
-  - Replies are classified as **interested / needs more info / not interested / negative**. Out-of-office replies and bounces are detected separately.
-  - Each reply is routed to the rep who sent the email, with a suggested reply they can edit and send in one click (it threads correctly).
-  - Interested replies open a deal, and any reply stops the automated follow-ups.
-  - "Remove me" requests unsubscribe the contact, and bounces mark the address as dead.
-  - Only replies from people you emailed, or who are in your contacts, are stored. Personal mail is never saved.
-- **Dashboard (Overview).**
-  - Stat cards: positive, negative, bounced, no response, active campaigns.
-  - Campaign open and reply rates, subject-line performance, and the outreach funnel.
-  - AI reply monitor and rep activity.
-  - **Hot lead signals**: repeated opens or link clicks.
-  - **Revenue pipeline.**
-  - **Dedup shield**: prospects a teammate already contacted are skipped automatically.
-- **Admin analytics.**
-  - Team-wide open and reply rates by **subject line**, by rep and by campaign, filterable by rep and period.
-  - Daily activity chart and reply-intent breakdown.
-- **Pipeline.** Positive reply → demo booked → demo held → proposal → closed, with deal values.
-  - Deals advance automatically from replies, calls and bookings.
-- Also included: contact finder (Google Maps and OpenStreetMap), CSV import, Cal.com and Calendly booking tracking, demo reminders and post-demo emails, unsubscribe handling, and password reset.
+- [Rep guide](docs/REP_GUIDE.md)
+- [Staging checklist and seed data](docs/PILOT_SMOKE.md)
 
 ## Run it locally
 
@@ -122,16 +89,13 @@ Use **Settings → Company & system email → Send test** to check the setup.
 1. Import the repo into Vercel and add a Postgres database (**Storage → Neon**). This sets `DATABASE_URL`.
 2. Add the environment variables from `.env.example`. Set `APP_URL` to your production URL; it must be public for open tracking and webhooks to work.
 3. Deploy. Database migrations run automatically (`vercel-build`).
-4. **Turn on the scheduler.** It sends follow-ups at their due time, scans inboxes and paces calls.
-   - On **Vercel Hobby**, Vercel's own cron runs only once a day, so use the included GitHub Action (`.github/workflows/outreach-cron.yml`), which runs every 5 minutes.
-   - Add two repository secrets: `APP_URL` and `CRON_SECRET`. The Action only runs from the default branch, so merge to `main`.
-   - On **Vercel Pro**, you can instead change `vercel.json` to `*/5 * * * *`.
-   - While anyone has the app open, it also scans inboxes and sends due emails about once a minute.
+4. Follow the staging checklist before enabling either outbound channel. Configure a company mailing address and public HTTPS `APP_URL` for rep email. Use your connected inbox.
+5. Switch on `OUTREACH_ENABLE_REP_DIALING` or `OUTREACH_ENABLE_REP_EMAIL` only after the relevant checks pass. Both are off by default. Rep calls use the device dialer. AI-selected email angles are optional via `OUTREACH_ENABLE_AI_DRAFTS`; reviewed templates work without an API key.
 
 ## Hosting on AWS (or any server)
 
 **[deploy/AWS.md](deploy/AWS.md)** walks through going live step by step:
-- an EC2 server running Docker, with automatic HTTPS and the built-in 5-minute scheduler
+- an EC2 server running Docker, with automatic HTTPS
 - an RDS Postgres database
 - your own domain
 
@@ -143,7 +107,7 @@ The same `docker compose up -d --build` setup works on any Linux server. To upda
 |---|---|---|
 | Google / Microsoft | Sign-in, sending from reps' inboxes, reply scanning | `GOOGLE_*`, `MICROSOFT_*` |
 | OpenAI | Reply classification, suggested replies, personalized openers, script/email writer | `OPENAI_API_KEY` |
-| Bland.ai | AI phone calls | `BLAND_AI_API_KEY`, caller IDs in Settings |
+| Bland.ai | Legacy call history | `BLAND_AI_API_KEY`, caller IDs in Settings |
 | Amazon SES **or** Resend | System emails (invites, password resets); backup sender for reps without a connected inbox | `SES_*` + `EMAIL_FROM` (see above), or `RESEND_API_KEY` / Settings → Company |
 | Cal.com / Calendly | Track booked demos | Settings → My demo booking link |
 | SerpAPI | Club search | `SERP_API_KEY` |
@@ -154,4 +118,3 @@ Admins can see what's configured under **Settings → Integration status**.
 
 - **Opens.** Open rates rely on a tracking pixel. Apple Mail Privacy Protection and some corporate filters inflate or hide opens, so treat open rate as a trend and reply rate as the truth. Open tracking can be turned off under Settings → Outreach rules.
 - **Sending limits.** Each inbox is capped at a configurable number of emails per day (default 150) to protect deliverability.
-- **Pausing call campaigns.** Pausing asks Bland to stop calls already queued for later that day. If Bland refuses a call, the app tells you it may still go out.

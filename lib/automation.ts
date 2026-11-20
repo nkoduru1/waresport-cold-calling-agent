@@ -4,7 +4,7 @@ import {
   type Contact, type Campaign, type DealStage, type User,
 } from "@/lib/db";
 import { analysisString, formatTranscript, inferOutcome, stopCall, RETRYABLE_OUTCOMES, type BlandCall, type Outcome } from "@/lib/bland";
-import { enqueueEmail, flushEmails, cancelEmails } from "@/lib/email";
+import { enqueueEmail, cancelEmails } from "@/lib/email";
 import { getOrgSettings, type OrgSettings } from "@/lib/settings";
 import { withDefaults, DEFAULT_TEMPLATES, type TemplateVars } from "@/lib/templates";
 import { personalizedBookingLink } from "@/lib/booking";
@@ -183,7 +183,6 @@ export async function processCallResult(callRowId: string, bc: BlandCall) {
     } else if (outcome === "interested" || outcome === "callback" || (RETRYABLE_OUTCOMES.includes(outcome) && !willRetry)) {
       await enqueueSequence({ prefix: "post_call", steps: templates.post_call, start: now, tz, contact: updated, owner, campaign, org });
     }
-    await flushEmails({ contactId: updated.id, limit: 5 });
   }
 
   await maybeCompleteCampaign(campaign.id);
@@ -362,7 +361,6 @@ export async function handleBookingCreated(input: BookingInput) {
         sendAt: new Date(booking.endAt.getTime() + step.delay_hours * 3600e3),
       });
     }
-    await flushEmails({ contactId: updated.id, limit: 10 });
   }
   return booking;
 }

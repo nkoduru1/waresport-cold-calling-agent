@@ -4,7 +4,7 @@ import { db, campaigns, campaignContacts, contacts, emails, users } from "@/lib/
 import { authed, canAccess } from "@/lib/auth";
 import { parseCampaignFields } from "@/lib/campaign-input";
 import { addContacts, campaignStatColumns } from "@/lib/campaigns";
-import { cancelFutureCalls, dispatchCampaign } from "@/lib/dispatcher";
+import { cancelFutureCalls } from "@/lib/dispatcher";
 import { cancelEmails } from "@/lib/email";
 
 async function load(id: string) {
@@ -55,6 +55,7 @@ export const PATCH = authed(async (req, { params }, user) => {
   if (!campaign || !canAccess(user, campaign.ownerId)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const body = await req.json().catch(() => ({}));
   const result: Record<string, unknown> = { ok: true };
+  if (body.status === "active") return NextResponse.json({ error: "Use the Outreach Queue for rep-led outreach." }, { status: 409 });
 
   const { fields, errors } = parseCampaignFields(body);
   delete fields.channel; // channel is fixed after creation
@@ -63,7 +64,6 @@ export const PATCH = authed(async (req, { params }, user) => {
 
   if (Array.isArray(body.contactIds)) {
     result.added = await addContacts(campaign.id, campaign.ownerId, body.contactIds);
-    if (campaign.status === "completed") await db.update(campaigns).set({ status: "active" }).where(eq(campaigns.id, campaign.id));
   }
   if (Array.isArray(body.removeContactIds) && body.removeContactIds.length) {
     await db.delete(campaignContacts).where(and(
@@ -76,9 +76,6 @@ export const PATCH = authed(async (req, { params }, user) => {
   if (body.status === "paused" && campaign.status === "active") {
     await db.update(campaigns).set({ status: "paused" }).where(eq(campaigns.id, campaign.id));
     result.cancelled = await cancelFutureCalls(campaign.id);
-  } else if (body.status === "active" && campaign.status === "paused") {
-    await db.update(campaigns).set({ status: "active" }).where(eq(campaigns.id, campaign.id));
-    result.dispatched = await dispatchCampaign(campaign.id);
   }
   return NextResponse.json(result);
 });

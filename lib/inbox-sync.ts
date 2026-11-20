@@ -1,3 +1,4 @@
+import { suppressEmail } from "@/lib/suppression";
 import { and, asc, desc, eq, gt, inArray, isNull, like, lt, or, sql } from "drizzle-orm";
 import {
   db, contacts, emails, inboundMessages, mailboxes, users,
@@ -76,6 +77,7 @@ export async function applyIntent(intent: ReplyIntent, contact: Contact, ownerId
   } else if (intent === "negative") {
     patch.stage = "not-interested";
     patch.emailOptOut = true;
+    if (contact.email) await suppressEmail(contact.email);
   }
   await db.update(contacts).set(patch).where(eq(contacts.id, contact.id));
 

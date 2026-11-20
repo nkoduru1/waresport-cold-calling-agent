@@ -13,7 +13,8 @@ async function findInvite(token: string) {
   return invite ?? null;
 }
 
-export async function POST(req: NextRequest, { params }: { params: { token: string } }) {
+export async function POST(req: NextRequest, { params: routeParams }: { params: Promise<{ token: string }> }) {
+  const params = await routeParams;
   const invite = await findInvite(params.token);
   if (!invite) return NextResponse.json({ error: "This invite link is invalid or has expired." }, { status: 404 });
 

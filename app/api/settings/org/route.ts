@@ -28,7 +28,6 @@ export const GET = authed(async (_req, _ctx, user) => {
       google: providerConfigured("google"),
       microsoft: providerConfigured("microsoft"),
       email: Boolean(relayFor(s)),
-      cron: Boolean(process.env.CRON_SECRET),
       publicUrl: isPublicUrl(appUrl()),
     },
     appUrl: appUrl(),

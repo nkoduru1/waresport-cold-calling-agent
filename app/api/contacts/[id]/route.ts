@@ -5,6 +5,9 @@ import { authed, canAccess } from "@/lib/auth";
 import { digitsOnly, normalizeEmail } from "@/lib/automation";
 import { cancelEmails } from "@/lib/email";
 import { normalizeState } from "@/lib/time";
+import { normalizePilotPhone } from "@/lib/prospect-signals";
+import { emailKey } from "@/lib/suppression";
+import { prospectSuppressions } from "@/lib/db";
 import { STAGE_LABEL } from "@/lib/labels";
 
 async function load(id: string) {
@@ -34,13 +37,21 @@ export const PATCH = authed(async (req, { params }, user) => {
   if (typeof body.emailOptOut === "boolean") patch.emailOptOut = body.emailOptOut;
 
   const phone = patch.phone ?? contact.phone;
+  if (phone !== contact.phone) patch.outreachPhoneReviewed = false;
   const email = patch.email !== undefined ? patch.email : contact.email;
   if (!phone && !email) return NextResponse.json({ error: "A contact needs a phone number or an email." }, { status: 400 });
   if (patch.phone && patch.phone.length !== 10) return NextResponse.json({ error: "Phone numbers must have 10 digits." }, { status: 400 });
 
   let updated;
   try {
-    [updated] = await db.update(contacts).set(patch).where(eq(contacts.id, contact.id)).returning();
+    [updated] = await db.transaction(async (tx) => {
+      const keys: { key: string }[] = [];
+      const blockedNumber = normalizePilotPhone(phone);
+      if (blockedNumber && patch.stage === "do-not-call") keys.push({ key: "call:" + blockedNumber });
+      if (email && patch.emailOptOut) keys.push({ key: emailKey(email) });
+      if (keys.length) await tx.insert(prospectSuppressions).values(keys).onConflictDoNothing();
+      return tx.update(contacts).set(patch).where(eq(contacts.id, contact.id)).returning();
+    });
   } catch (e) {
     const err = e as { code?: string; cause?: { code?: string } };
     if (err.code === "23505" || err.cause?.code === "23505") {

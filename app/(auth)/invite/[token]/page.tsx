@@ -8,7 +8,8 @@ import OAuthButtons from "@/components/oauth-buttons";
 
 export const dynamic = "force-dynamic";
 
-export default async function InvitePage({ params }: { params: { token: string } }) {
+export default async function InvitePage({ params: routeParams }: { params: Promise<{ token: string }> }) {
+  const params = await routeParams;
   const [invite] = await db
     .select({ email: invites.email })
     .from(invites)

@@ -14,7 +14,8 @@ function fail(path: string, message: string) {
   return res;
 }
 
-export async function GET(req: NextRequest, { params }: { params: { provider: string } }) {
+export async function GET(req: NextRequest, { params: routeParams }: { params: Promise<{ provider: string }> }) {
+  const params = await routeParams;
   const provider = params.provider;
   const raw = req.cookies.get(OAUTH_COOKIE)?.value ?? "";
   const [payload, sig] = raw.split(".");

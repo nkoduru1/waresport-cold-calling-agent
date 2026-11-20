@@ -28,9 +28,8 @@ export function useShell() {
 }
 
 const SHELL_POLL_MS = 30_000;
-const SYNC_TICK_MS = 60_000;
 
-/** Polls shell data and, while the app is open, nudges the server to scan inboxes and send due emails. */
+/** Refreshes display counts without triggering provider operations. */
 export function ShellProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<ShellData>(EMPTY);
 
@@ -40,16 +39,9 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const tick = async () => {
-      if (document.visibilityState !== "visible") return;
-      await fetch("/api/sync/tick", { method: "POST" }).catch(() => null);
-      refresh();
-    };
     refresh();
-    tick();
-    const a = setInterval(refresh, SHELL_POLL_MS);
-    const b = setInterval(tick, SYNC_TICK_MS);
-    return () => { clearInterval(a); clearInterval(b); };
+    const interval = setInterval(refresh, SHELL_POLL_MS);
+    return () => clearInterval(interval);
   }, [refresh]);
 
   return <ShellContext.Provider value={{ data, refresh }}>{children}</ShellContext.Provider>;

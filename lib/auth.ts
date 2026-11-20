@@ -29,7 +29,7 @@ export async function createSession(userId: string) {
   const token = randomToken();
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   await db.insert(sessions).values({ id: sha256(token), userId, expiresAt });
-  cookies().set(SESSION_COOKIE, token, {
+  (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -39,13 +39,14 @@ export async function createSession(userId: string) {
 }
 
 export async function destroySession() {
-  const token = cookies().get(SESSION_COOKIE)?.value;
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (token) await db.delete(sessions).where(eq(sessions.id, sha256(token)));
-  cookies().delete(SESSION_COOKIE);
+  cookieStore.delete(SESSION_COOKIE);
 }
 
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
-  const token = cookies().get(SESSION_COOKIE)?.value;
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const rows = await db
     .select({ id: users.id, email: users.email, name: users.name, role: users.role })
@@ -61,11 +62,11 @@ type Handler = (req: NextRequest, ctx: Ctx, user: SessionUser) => Promise<Respon
 
 /** Wraps a route handler so it only runs for a signed-in user (optionally admin-only). */
 export function authed(handler: Handler, opts: { admin?: boolean } = {}) {
-  return async (req: NextRequest, ctx: Ctx) => {
+  return async (req: NextRequest, ctx: { params: Promise<Ctx["params"]> }) => {
     const user = await getSessionUser();
     if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
     if (opts.admin && user.role !== "admin") return NextResponse.json({ error: "Admins only" }, { status: 403 });
-    return handler(req, ctx, user);
+    return handler(req, { params: await ctx.params }, user);
   };
 }
 
