@@ -18,13 +18,13 @@ const PAGE = 50;
 async function findOutbound(mb: Mailbox, m: MailMessage, fromEmail: string) {
   if (m.threadId) {
     const [byThread] = await db.select().from(emails)
-      .where(and(eq(emails.mailboxId, mb.id), eq(emails.threadId, m.threadId), inArray(emails.status, ["sent", "scheduled"])))
+      .where(and(eq(emails.mailboxId, mb.id), eq(emails.threadId, m.threadId), sql`lower(trim(${emails.toEmail})) = ${fromEmail}`, inArray(emails.status, ["sent", "scheduled"])))
       .orderBy(desc(emails.sentAt)).limit(1);
     if (byThread) return byThread;
   }
   const refs = `${m.inReplyTo ?? ""} ${m.references ?? ""}`.match(/<[^>]+>/g) ?? [];
   if (refs.length) {
-    const [byRef] = await db.select().from(emails).where(and(eq(emails.mailboxId, mb.id), inArray(emails.messageIdHeader, refs))).limit(1);
+    const [byRef] = await db.select().from(emails).where(and(eq(emails.mailboxId, mb.id), inArray(emails.messageIdHeader, refs), sql`lower(trim(${emails.toEmail})) = ${fromEmail}`)).limit(1);
     if (byRef) return byRef;
   }
   const [byAddress] = await db.select().from(emails)
@@ -114,13 +114,14 @@ async function ingestInbound(mb: Mailbox, m: MailMessage) {
 
   const replyText = stripQuoted(m.text) || m.snippet;
   const [owner] = await db.select().from(users).where(eq(users.id, mb.userId)).limit(1);
+  if (!owner) return false;
   const org = await getOrgSettings();
   const bookingLink = personalizedBookingLink(owner.bookingUrl, owner.bookingProvider, contact, outbound?.campaignId);
   const firstName = (contact.contactName ?? m.from.name ?? "").split(" ")[0] || "there";
 
   let result: { intent: ReplyIntent; confidence: number; summary: string | null; suggestedReply: string; source: "ai" | "rules"; followUpDays: number | null };
   const rules = classifyByRules(fromEmail, m.subject, replyText);
-  if (aiEnabled() && rules.intent !== "out-of-office") {
+  if (aiEnabled() && rules.intent !== "out-of-office" && rules.intent !== "negative") {
     try {
       const ai = await classifyReply({
         companyName: org.companyName,

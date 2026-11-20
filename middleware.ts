@@ -17,6 +17,13 @@ const PUBLIC_PREFIXES = [
 // Only checks that a session cookie exists; route handlers and the app layout validate it.
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  if (/^\/preview\/[0-9a-f-]{36}(?:\/view)?\/?$/i.test(pathname)) {
+    const response = NextResponse.next();
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Referrer-Policy", "no-referrer");
+    return response;
+  }
   if (PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) return NextResponse.next();
   if (req.cookies.get("ws_session")) return NextResponse.next();
 

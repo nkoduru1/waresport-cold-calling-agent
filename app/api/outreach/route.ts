@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { updateProspectPreview } from "@/lib/prospect-preview";
 import { authed } from "@/lib/auth";
 import {
   dialReservedCall, isUuid, loadOutreach, logOutcome, OutreachError, prepareCall, prepareNextCall,
@@ -29,7 +30,8 @@ export const POST = authed(async (req, _ctx, user) => {
     }
     if (!isUuid(contactId)) throw new OutreachError("Choose a contact.");
     if (action === "save") return NextResponse.json({ orgId: await saveProspect(user, contactId, body) });
-    if (action === "draft") return NextResponse.json(await prospectDraft(user, contactId));
+    if (action === "preview") return NextResponse.json(await updateProspectPreview(user, contactId, body));
+    if (action === "draft") return NextResponse.json(await prospectDraft(user, contactId, body.includePreview === true));
     if (action === "call" && isUuid(requestId)) {
       return NextResponse.json(await prepareCall(user, contactId, campaignId ?? null, requestId));
     }

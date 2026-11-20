@@ -9,7 +9,6 @@ import { getOrgSettings, type OrgSettings } from "@/lib/settings";
 import { withDefaults, DEFAULT_TEMPLATES, type TemplateVars } from "@/lib/templates";
 import { personalizedBookingLink } from "@/lib/booking";
 import { businessDaysLater, contactTimeZone, formatInTz, shiftBusinessDays } from "@/lib/time";
-import { personalizedOpener } from "@/lib/ai";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -379,12 +378,4 @@ export async function handleBookingCanceled(provider: "calcom" | "calendly" | "m
       .where(and(eq(contacts.id, booking.contactId), eq(contacts.stage, "demo-scheduled")));
   }
   return booking;
-}
-
-/** Queues the cold email sequence for one contact of an email-only campaign. */
-export async function startColdSequence(campaign: Campaign, contact: Contact, owner: User, org: OrgSettings, start: Date) {
-  const tz = contactTimeZone(contact, campaign.timezone);
-  const templates = withDefaults(campaign.emailTemplates);
-  const opener = campaign.aiPersonalize ? await personalizedOpener(contact) : "";
-  return enqueueSequence({ prefix: "cold", steps: templates.cold, start, tz, contact, owner, campaign, org, extraVars: { ai_opener: opener } });
 }

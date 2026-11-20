@@ -101,6 +101,24 @@ export const prospectOrgs = pgTable("prospect_orgs", {
   createdAt: createdAt(),
 });
 
+export const prospectPreviews = pgTable("prospect_previews", {
+  orgId: uuid("org_id").primaryKey().references(() => prospectOrgs.id, { onDelete: "cascade" }),
+  token: uuid("token").notNull().unique(),
+  published: boolean("published").notNull().default(false),
+  accent: text("accent").notNull().default("#174C42"),
+  logo: text("logo"),
+});
+
+export const prospectPreviewViews = pgTable("prospect_preview_views", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orgId: uuid("org_id").notNull().references(() => prospectOrgs.id, { onDelete: "cascade" }),
+  day: text("day").notNull(),
+  viewers: text("viewers").array().notNull(),
+  lastViewedAt: timestamp("last_viewed_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  orgDay: uniqueIndex("prospect_preview_views_org_day").on(t.orgId, t.day),
+}));
+
 export const contacts = pgTable("contacts", {
   id: uuid("id").primaryKey().defaultRandom(),
   ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),

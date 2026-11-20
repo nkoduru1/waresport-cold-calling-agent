@@ -1,5 +1,5 @@
-import { and, eq, gt, gte, lt, or, sql } from "drizzle-orm";
-import { db, campaigns, contacts, emails, outreachTouches, prospectOrgs, prospectSuppressions } from "@/lib/db";
+import { and, eq, exists, gt, gte, lt, ne, or, sql } from "drizzle-orm";
+import { db, campaignContacts, campaigns, contacts, emails, outreachTouches, prospectOrgs, prospectPreviews, prospectPreviewViews, prospectSuppressions } from "@/lib/db";
 import { canAccess, ownedBy, type SessionUser } from "@/lib/auth";
 import { canDialNow, normalizePilotPhone, scoreProspect, TOOL_CATEGORIES, TOUCH_OUTCOMES } from "@/lib/prospect-signals";
 import { isValidTimeZone } from "@/lib/time";
@@ -7,11 +7,9 @@ import { chat } from "@/lib/openai";
 import { composeToContact, OutreachEmailPreflightError } from "@/lib/replies";
 import { emailKey } from "@/lib/suppression";
 
-export class OutreachError extends Error {
-  constructor(message: string, public status = 400) {
-    super(message);
-  }
-}
+import { OutreachError } from "@/lib/outreach-error";
+import { previewLink, previewsEnabled, validatePreviewLinks } from "@/lib/prospect-preview";
+export { OutreachError } from "@/lib/outreach-error";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type QueryDb = typeof db | Transaction;
@@ -39,13 +37,29 @@ async function loadOrg(database: QueryDb, id: string | null) {
   return org;
 }
 
-async function validateCampaign(database: QueryDb, id: string | null, contact: typeof contacts.$inferSelect, channel: "call" | "email") {
+function campaignMembership(database: QueryDb, id: string) {
+  return exists(database.select({ id: campaignContacts.id }).from(campaignContacts).where(and(
+    eq(campaignContacts.campaignId, id), eq(campaignContacts.contactId, contacts.id), ne(campaignContacts.status, "skipped"),
+  )));
+}
+
+async function validateCampaign(database: QueryDb, id: string | null, ownerId: string, channel: "call" | "email") {
   if (!id) return null;
   const [campaign] = await database.select().from(campaigns).where(and(
-    eq(campaigns.id, id), eq(campaigns.ownerId, contact.ownerId), eq(campaigns.channel, channel),
+    eq(campaigns.id, id), eq(campaigns.ownerId, ownerId), eq(campaigns.channel, channel), ne(campaigns.status, "paused"),
   )).limit(1);
-  if (!campaign) throw new OutreachError("Choose a campaign matching the rep and channel.");
+  if (!campaign) throw new OutreachError("Choose a non-paused campaign matching the rep and channel.");
   return campaign.id;
+}
+
+async function validateCampaignContact(database: QueryDb, id: string | null, contact: typeof contacts.$inferSelect, channel: "call" | "email") {
+  const valid = await validateCampaign(database, id, contact.ownerId, channel);
+  if (!valid) return null;
+  const [member] = await database.select({ id: campaignContacts.id }).from(campaignContacts).where(and(
+    eq(campaignContacts.campaignId, valid), eq(campaignContacts.contactId, contact.id), ne(campaignContacts.status, "skipped"),
+  )).limit(1);
+  if (!member) throw new OutreachError("Add this contact to the campaign before assigning the touch.");
+  return valid;
 }
 
 function nullableText(value: unknown, max: number) {
@@ -143,7 +157,7 @@ export async function prepareCall(user: SessionUser, contactId: string, campaign
     if (contact.ownerId !== user.id) throw new OutreachError("Calls must be placed by the assigned rep.", 403);
     const org = await loadOrg(tx, contact.prospectOrgId);
     const phone = await checkedNumber(tx, contact, org);
-    const validCampaign = await validateCampaign(tx, campaignId, contact, "call");
+    const validCampaign = await validateCampaignContact(tx, campaignId, contact, "call");
     await tx.update(outreachTouches).set({ status: "released" }).where(and(
       or(eq(outreachTouches.orgId, org.id), eq(outreachTouches.destination, phone), eq(outreachTouches.ownerId, user.id)), eq(outreachTouches.channel, "call"),
       eq(outreachTouches.status, "reserved"), lt(outreachTouches.createdAt, new Date(Date.now() - CALL_RELEASE_MS)),
@@ -174,14 +188,14 @@ export async function prepareNextCall(user: SessionUser, campaignId: string | nu
     gt(outreachTouches.createdAt, new Date(Date.now() - CALL_RELEASE_MS)),
   ));
   if (open) throw new OutreachError("Finish or release your open call before reserving another.", 409);
+  await validateCampaign(db, campaignId, user.id, "call");
   const assigned = await db.select({ contact: contacts, org: prospectOrgs }).from(contacts)
     .innerJoin(prospectOrgs, eq(contacts.prospectOrgId, prospectOrgs.id))
-    .where(eq(contacts.ownerId, user.id));
+    .where(and(eq(contacts.ownerId, user.id), campaignId ? campaignMembership(db, campaignId) : undefined));
   const candidates = assigned.map((row) => ({ ...row, score: scoreProspect(row.org) }))
     .filter((row) => row.score.days !== null && row.score.days >= 0 && row.contact.phone && row.contact.outreachPhoneReviewed && !BLOCKED_STAGES.has(row.contact.stage))
     .sort((a, b) => Number(b.score.inWindow) - Number(a.score.inWindow)
       || b.score.total! - a.score.total! || a.org.name.localeCompare(b.org.name));
-  if (campaignId && candidates.length) await validateCampaign(db, campaignId, candidates[0].contact, "call");
   for (const { contact } of candidates) {
     try {
       const result = await prepareCall(user, contact.id, campaignId, requestId);
@@ -226,7 +240,7 @@ export async function logOutcome(user: SessionUser, id: string, outcome: string)
   });
 }
 
-export async function prospectDraft(user: SessionUser, contactId: string) {
+export async function prospectDraft(user: SessionUser, contactId: string, includePreview = false) {
   const contact = await loadContact(db, contactId, user);
   const org = await loadOrg(db, contact.prospectOrgId);
   const { days } = scoreProspect(org);
@@ -262,11 +276,20 @@ export async function prospectDraft(user: SessionUser, contactId: string) {
     : org.players !== null ? `I saw ${org.players} players listed for your organization.` : "";
   const tools = TOOL_CATEGORIES.flatMap((category) => org.tools[category] ? [`${org.tools[category]} for ${category}`] : []);
   const stack = tools.length ? `I saw that you use ${tools.join(" and ")}.` : "";
+  let previewLine: string | null = null;
+  if (includePreview) {
+    const [preview] = previewsEnabled() ? await db.select({ token: prospectPreviews.token }).from(prospectPreviews).where(and(
+      eq(prospectPreviews.orgId, org.id), eq(prospectPreviews.published, true),
+    )).limit(1) : [];
+    if (!preview) throw new OutreachError("Publish the organization preview before inserting its link.", 409);
+    previewLine = `Here’s an illustrative preview for ${org.name}: ${previewLink(preview.token)}`;
+  }
   const text = [
     `Hi ${contact.contactName?.split(/\s+/)[0] || "there"},`,
     [timing || sport, timing && sport, size, stack].filter(Boolean).join(" "),
     "I’m with Waresport. We help sports organizations run registration, schedules, and payments from one hub.",
     angles[angle],
+    previewLine,
     user.name,
   ].filter(Boolean).join("\n\n");
   const callOpener = [
@@ -285,7 +308,8 @@ export async function sendProspectEmail(user: SessionUser, contactId: string, ca
   const email = contact.email;
   if (!email) throw new OutreachError("No email address on this contact.");
   if (contact.stage === "demo-scheduled" || contact.stage === "not-interested") throw new OutreachError("This contact is ineligible for outreach.", 409);
-  const validCampaign = await validateCampaign(db, campaignId, contact, "email");
+  const validCampaign = await validateCampaignContact(db, campaignId, contact, "email");
+  await validatePreviewLinks(org.id, text);
   const score = scoreProspect(org);
   const destination = email.trim().toLowerCase();
   await db.transaction(async (tx) => {
@@ -379,9 +403,13 @@ export async function pilotStats(user: SessionUser, since?: Date, onlyOwnerId?: 
 
 export async function loadOutreach(user: SessionUser) {
   const scoped = ownedBy(user, contacts.ownerId);
-  const [records, history, campaignsList, stats] = await Promise.all([
-    db.select({ contact: contacts, org: prospectOrgs }).from(contacts)
-      .leftJoin(prospectOrgs, eq(contacts.prospectOrgId, prospectOrgs.id)).where(scoped),
+  const previewEnabled = previewsEnabled();
+  const [records, history, campaignsList, stats, previewViews] = await Promise.all([
+    db.select({ contact: contacts, org: prospectOrgs, preview: {
+      token: prospectPreviews.token, published: prospectPreviews.published, accent: prospectPreviews.accent,
+      hasLogo: sql<boolean>`${prospectPreviews.logo} is not null`,
+    } }).from(contacts).leftJoin(prospectOrgs, eq(contacts.prospectOrgId, prospectOrgs.id))
+      .leftJoin(prospectPreviews, eq(prospectPreviews.orgId, prospectOrgs.id)).where(scoped),
     db.select({
       id: outreachTouches.id, orgId: outreachTouches.orgId, contactId: outreachTouches.contactId,
       status: outreachTouches.status, channel: outreachTouches.channel, outcome: outreachTouches.outcome,
@@ -391,19 +419,29 @@ export async function loadOutreach(user: SessionUser) {
       .leftJoin(emails, eq(emails.id, outreachTouches.emailId)).where(ownedBy(user, outreachTouches.ownerId))
       .orderBy(sql`${outreachTouches.createdAt} desc`),
     db.select({ id: campaigns.id, name: campaigns.name, channel: campaigns.channel, ownerId: campaigns.ownerId })
-      .from(campaigns).where(ownedBy(user, campaigns.ownerId)),
+      .from(campaigns).where(and(ownedBy(user, campaigns.ownerId), ne(campaigns.status, "paused"))),
     pilotStats(user),
+    previewEnabled ? db.select({
+      id: prospectPreviewViews.id, orgId: prospectPreviewViews.orgId, day: prospectPreviewViews.day,
+      count: sql<number>`cardinality(${prospectPreviewViews.viewers})`, createdAt: prospectPreviewViews.lastViewedAt,
+    }).from(prospectPreviewViews).where(and(
+      gte(prospectPreviewViews.lastViewedAt, new Date(Date.now() - 30 * 86_400_000)),
+      exists(db.select({ id: contacts.id }).from(contacts).where(and(scoped, eq(contacts.prospectOrgId, prospectPreviewViews.orgId)))),
+    )) : Promise.resolve([]),
   ]);
-  const rows = records.map(({ contact, org }) => ({
+  const rows = records.map(({ contact, org, preview }) => ({
     contact: { id: contact.id, ownerId: contact.ownerId, name: contact.clubName, contactName: contact.contactName, city: contact.city,
       state: contact.state, site: contact.website, phone: Boolean(contact.phone), outreachPhoneReviewed: contact.outreachPhoneReviewed, email: Boolean(contact.email), stage: contact.stage },
     org,
     priority: org ? scoreProspect(org) : null,
+    preview: previewEnabled && preview?.token ? {
+      url: preview.published ? previewLink(preview.token) : null, accent: preview.accent, hasLogo: preview.hasLogo,
+    } : null,
   }));
   rows.sort((a, b) => Number(Boolean(b.priority?.inWindow)) - Number(Boolean(a.priority?.inWindow))
     || (b.priority?.total ?? -1) - (a.priority?.total ?? -1) || a.contact.name.localeCompare(b.contact.name));
   return {
-    rows, history, viewerId: user.id, stats, campaigns: campaignsList,
+    rows, history, previewViews, previewEnabled, viewerId: user.id, stats, campaigns: campaignsList,
     callingEnabled: process.env.OUTREACH_ENABLE_REP_DIALING === "true",
     emailEnabled: process.env.OUTREACH_ENABLE_REP_EMAIL === "true",
   };

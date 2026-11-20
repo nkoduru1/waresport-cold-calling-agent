@@ -5,6 +5,7 @@ export async function chat(system: string, user: string, json = false): Promise<
   if (!key) throw new Error("OPENAI_API_KEY is not configured.");
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
+    signal: AbortSignal.timeout(12_000),
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: MODEL,

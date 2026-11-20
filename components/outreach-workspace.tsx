@@ -27,6 +27,7 @@ export default function OutreachWorkspace() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [sentRequest, setSentRequest] = useState("");
   const [nextCampaign, setNextCampaign] = useState("");
+  const [includePreview, setIncludePreview] = useState(false);
 
   const reload = useCallback(async () => {
     const response = await fetch("/api/outreach", { cache: "no-store" });
@@ -45,6 +46,7 @@ export default function OutreachWorkspace() {
     setDraft(null);
     setSentRequest("");
     setCampaign("");
+    setIncludePreview(false);
     setProblem("");
     setNotice("");
   }
@@ -73,10 +75,13 @@ export default function OutreachWorkspace() {
   const contact = active?.contact;
   const org = active?.org;
   const priority = active?.priority;
+  const preview = active?.preview;
+  const logoSource = contact?.site && /^https?:\/\//i.test(contact.site) ? contact.site : null;
   const owned = contact?.ownerId === data?.viewerId;
   const rows = data?.rows.filter(({ contact, org }) =>
     `${contact.name} ${contact.city} ${contact.state} ${org?.sport ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()),
   ) ?? [];
+  const views = org ? (data?.previewViews ?? []).filter((view) => view.orgId === org.id).sort((a, b) => b.day.localeCompare(a.day)) : [];
   const group = org ? data?.history.filter((touch) => touch.orgId === org.id) ?? [] : [];
 
   function save(event: FormEvent<HTMLFormElement>) {
@@ -84,6 +89,34 @@ export default function OutreachWorkspace() {
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     const tools = Object.fromEntries(TOOL_CATEGORIES.map((category) => [category, fields[category]]));
     void run({ ...fields, tools, action: "save", contactId: selection }, () => setNotice("Organization saved."));
+  }
+
+  async function savePreview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const file = form.get("logo");
+    let logo: string | null | undefined = form.get("removeLogo") ? null : undefined;
+    if (file instanceof File && file.size) {
+      if (file.size > 200 * 1024 || !["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+        setProblem("Choose a PNG, JPEG or WebP logo under 200 KB.");
+        return;
+      }
+      try {
+        logo = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      } catch {
+        setProblem("Could not read the logo file. Choose it again.");
+        return;
+      }
+    }
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const published = submitter?.getAttribute("value") === "publish" ? true : undefined;
+    await run({ action: "preview", contactId: selection, accent: form.get("accent"), logo, published },
+      () => setNotice(published ? "Preview published." : "Branding saved."));
   }
 
   function reserveCall(next: boolean) {
@@ -99,7 +132,7 @@ export default function OutreachWorkspace() {
 
   function generateDraft(channel: Draft["channel"]) {
     setSentRequest("");
-    void run({ action: "draft", contactId: selection }, (result) => setDraft({
+    void run({ action: "draft", contactId: selection, includePreview: channel === "email" && includePreview }, (result) => setDraft({
       id: crypto.randomUUID(), channel, subject: result.subject ?? "", source: result.source ?? "",
       text: (channel === "call" ? result.callOpener : result.text) ?? "",
     }));
@@ -172,6 +205,32 @@ export default function OutreachWorkspace() {
               <div className="sm:col-span-2"><button type="submit" disabled={busy} className={button}>Save organization</button></div>
             </form>
           </section>}
+          {contact && org && data?.previewEnabled && <section className={box}>
+            <h2 className="mb-2 text-lg font-semibold">Branded preview</h2>
+            <p className="text-sm text-gray-600">Use a logo and color reviewed from the organization’s public materials. The published link shows only the organization name, sport, branding, and illustrative modules.</p>
+            {logoSource && <a href={logoSource} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm underline">Check the organization’s website</a>}
+            <form key={contact.id} onSubmit={savePreview} className="mt-4 flex flex-wrap items-end gap-3">
+              <label className="text-sm font-medium">Logo<input className={input} name="logo" type="file" accept="image/png,image/jpeg,image/webp" /></label>
+              <label className="text-sm font-medium">Brand color<input className={input} name="accent" type="color" defaultValue={preview?.accent ?? "#174C42"} /></label>
+              {preview?.hasLogo && <label className="pb-2 text-sm"><input type="checkbox" name="removeLogo" /> Remove current logo</label>}
+              <button type="submit" value="save" className={button} disabled={busy}>Save branding</button>
+              {!preview?.url && <button type="submit" value="publish" className={primary} disabled={busy}>Publish preview</button>}
+            </form>
+            {preview?.url && <div className="mt-3 flex flex-wrap items-center gap-2">
+              <a href={preview.url} target="_blank" rel="noreferrer" className="text-sm font-medium underline">Open public preview</a>
+              <button type="button" className={button} disabled={busy} onClick={() => {
+                if (window.confirm("Replace the link? The previous preview link will stop working.")) {
+                  setDraft(null);
+                  void run({ action: "preview", contactId: selection, rotate: true }, () => setNotice("New preview link published."));
+                }
+              }}>Replace link</button>
+              <button type="button" className={button} disabled={busy} onClick={() => {
+                setIncludePreview(false);
+                setDraft(null);
+                void run({ action: "preview", contactId: selection, published: false }, () => setNotice("Preview unpublished."));
+              }}>Unpublish</button>
+            </div>}
+          </section>}
           {contact && org && <section className={box}>
             <h2 className="mb-3 text-lg font-semibold">Contact</h2>
             <div className="flex flex-wrap items-center gap-2">
@@ -184,6 +243,10 @@ export default function OutreachWorkspace() {
               <button className={button} disabled={busy} onClick={() => generateDraft("call")}>Draft call opener</button>
               <button className={button} disabled={!contact.email || busy} onClick={() => generateDraft("email")}>Draft email</button>
             </div>
+            {preview?.url && <label className="mt-3 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={includePreview} onChange={(event) => setIncludePreview(event.target.checked)} />
+              Include the published preview link when drafting email
+            </label>}
             {draft?.channel === "call" && <div className="mt-4 rounded-md border border-gray-200 p-3">
               <p className="text-xs text-gray-600">{draft.source} · Review before calling.</p>
               <p className="mt-2 whitespace-pre-line text-sm text-gray-900">{draft.text}</p>
@@ -208,7 +271,12 @@ export default function OutreachWorkspace() {
           </section>}
           {org && <section className={box}>
             <h2 className="mb-2 text-lg font-semibold">Timeline</h2>
-            {!group.length && <p className="text-sm text-gray-600">No outreach recorded.</p>}
+            {!group.length && !views.length && <p className="text-sm text-gray-600">No outreach recorded.</p>}
+            {views.length > 0 && <ul aria-label="Recent public preview views" className="mb-3 divide-y divide-gray-100">
+              {views.map((view) => <li key={view.id} className="py-2 text-sm">
+                <span className="font-medium">Preview views</span> · {view.count}{view.count >= 256 ? "+" : ""} · {view.day} UTC
+              </li>)}
+            </ul>}
             <ul className="divide-y divide-gray-100">
               {group.map((touch) => <li key={touch.id} className="py-2">
                 <p className="text-sm font-medium capitalize">{touch.channel} · {TOUCH_OUTCOMES[touch.outcome as keyof typeof TOUCH_OUTCOMES] ?? touch.outcome ?? (touch.replyAt ? "Reply" : touch.status)}</p>
