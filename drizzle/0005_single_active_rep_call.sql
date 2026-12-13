@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "outreach_touches_active_rep" ON "outreach_touches" USING btree ("owner_id") WHERE "outreach_touches"."channel" = 'call' AND "outreach_touches"."status" = 'reserved';

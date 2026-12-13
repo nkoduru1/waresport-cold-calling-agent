@@ -1,0 +1,2 @@
+ALTER TABLE "contacts" ADD COLUMN "outreach_phone_reviewed" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "outreach_touches_active_number" ON "outreach_touches" USING btree ("destination") WHERE "outreach_touches"."channel" = 'call' AND "outreach_touches"."status" = 'reserved';
